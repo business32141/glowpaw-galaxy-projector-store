@@ -1265,7 +1265,7 @@ footer{padding:32px 0 100px}
      giftMessage, status) and paste its /exec URL below. Email may be blank;
      phone is always present. Until the URL is pasted, the order is shown on
      this page only and nothing is sent anywhere. */
-  var ORDER_ENDPOINT = "";
+  var ORDER_ENDPOINT = "https://docs.google.com/forms/d/e/1FAIpQLSd93l0MqToYP8_OeT3dEVDEDUkXlAGnSs0Yp4JKyGw3HP1Z6Q/formResponse";
   var lastOrderText = "";
   document.getElementById("orderForm").addEventListener("submit", function(e){
     e.preventDefault();
@@ -1309,8 +1309,8 @@ footer{padding:32px 0 100px}
     if (ORDER_ENDPOINT) {
       fetch(ORDER_ENDPOINT, {
         method: "POST", mode: "no-cors",
-        headers: { "Content-Type": "text/plain" },
-        body: JSON.stringify(order)
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({'entry.35453864': order.orderId||'', 'entry.561315045': order.name||'', 'entry.528935881': order.email||'', 'entry.1491375484': order.phone||'', 'entry.457884696': order.address||'', 'entry.799630667': order.apartment||'', 'entry.1856787110': order.city||'', 'entry.618789474': order.state||'', 'entry.252831476': order.zip||'', 'entry.1103763875': order.country||'', 'entry.2058844580': order.pet||'', 'entry.1965683525': order.sky||'', 'entry.1199623265': String(order.quantity||''), 'entry.1253141192': order.mysteryGiftBox?'Yes':'No', 'entry.1877392276': order.status||'Awaiting Payment', 'entry.1902386425': [order.deliveryNotes,order.giftMessage?'Gift message: '+order.giftMessage:'',order.room?'Room: '+order.room:'',order.discountPercent?'Discount: '+order.discountPercent+'%':'',order.paymentMethod?'Payment method: '+order.paymentMethod:''].filter(Boolean).join(' | '), 'entry.519234876': (typeof total!=='undefined'?String(total):(order.total||'')), 'fvv':'1', 'pageHistory':'0'}).toString()
       }).catch(function(){});
     }
 
