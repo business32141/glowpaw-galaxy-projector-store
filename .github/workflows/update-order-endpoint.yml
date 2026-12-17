@@ -14,23 +14,40 @@ jobs:
       - name: Patch index.html to post orders to GlowPaw Google Form
         run: |
           python3 - <<'PY'
-          import re, urllib.request
+          import re, json, urllib.request
           form_id = '1FAIpQLSd93l0MqToYP8_OeT3dEVDEDUkXlAGnSs0Yp4JKyGw3HP1Z6Q'
           view_url = f'https://docs.google.com/forms/d/e/{form_id}/viewform'
           endpoint = f'https://docs.google.com/forms/d/e/{form_id}/formResponse'
           req = urllib.request.Request(view_url, headers={'User-Agent':'Mozilla/5.0'})
           html = urllib.request.urlopen(req, timeout=30).read().decode('utf-8','ignore')
+          print('html length', len(html))
+          titles = ['Order ID','Full Name','Email','Phone','Street Address','Apartment/Suite','City','State/County','ZIP/Postal Code','Country','Pet','Sky','Pack Quantity','Mystery Gift','Payment Status','Delivery Notes','Amount Paid']
           entries = []
-          for x in re.findall(r'name="entry\.(\d+)"', html):
+          for x in re.findall(r'entry\.(\d+)', html):
               if x not in entries:
                   entries.append(x)
-          if len(entries) < 17:
-              entries = []
-              for x in re.findall(r'entry\.(\d+)', html):
-                  if x not in entries:
-                      entries.append(x)
-          print('entries found:', entries)
-          assert len(entries) == 17, f'expected 17 entry fields, got {len(entries)}'
+          print('entry-dot matches:', entries)
+          if len(entries) != 17:
+              m = re.search(r'FB_PUBLIC_LOAD_DATA_\s*=\s*(\[.*?\]);', html, re.S)
+              print('public data found:', bool(m))
+              by_title = {}
+              if m:
+                  try:
+                      data = json.loads(m.group(1))
+                  except Exception as e:
+                      print('json parse error', e)
+                      data = None
+                  def walk(x):
+                      if isinstance(x, list):
+                          if len(x) > 4 and isinstance(x[1], str) and x[1] in titles and isinstance(x[4], list) and x[4] and isinstance(x[4][0], list) and x[4][0] and isinstance(x[4][0][0], int):
+                              by_title.setdefault(x[1], str(x[4][0][0]))
+                          for y in x:
+                              walk(y)
+                  walk(data)
+              print('by_title:', by_title)
+              entries = [by_title[t] for t in titles if t in by_title]
+          print('entries:', entries)
+          assert len(entries) == 17, f'expected 17, got {len(entries)}'
           src = open('index.html', encoding='utf-8').read()
           orig = src
           src, n = re.subn(r'(ORDER_ENDPOINT\s*=\s*)(["\'])(.*?)\2', r'\g<1>"' + endpoint + '"', src, count=1)
@@ -38,39 +55,20 @@ jobs:
           assert n == 1
           src = src.replace('text/plain;charset=utf-8', 'application/x-www-form-urlencoded;charset=utf-8')
           src = src.replace('text/plain', 'application/x-www-form-urlencoded')
-          exprs = [
-              "order.orderId||''",
-              "order.name||''",
-              "order.email||''",
-              "order.phone||''",
-              "order.address||''",
-              "order.apartment||''",
-              "order.city||''",
-              "order.state||''",
-              "order.zip||''",
-              "order.country||''",
-              "order.pet||''",
-              "order.sky||''",
-              "String(order.quantity||'')",
-              "order.mysteryGiftBox?'Yes':'No'",
-              "order.status||'Awaiting Payment'",
-              "[order.deliveryNotes,order.giftMessage?'Gift message: '+order.giftMessage:'',order.room?'Room: '+order.room:'',order.discountPercent?'Discount: '+order.discountPercent+'%':'',order.paymentMethod?'Payment method: '+order.paymentMethod:''].filter(Boolean).join(' | ')",
-              "(typeof total!=='undefined'?String(total):(order.total||''))",
-          ]
+          exprs = ["order.orderId||''","order.name||''","order.email||''","order.phone||''","order.address||''","order.apartment||''","order.city||''","order.state||''","order.zip||''","order.country||''","order.pet||''","order.sky||''","String(order.quantity||'')","order.mysteryGiftBox?'Yes':'No'","order.status||'Awaiting Payment'","[order.deliveryNotes,order.giftMessage?'Gift message: '+order.giftMessage:'',order.room?'Room: '+order.room:'',order.discountPercent?'Discount: '+order.discountPercent+'%':'',order.paymentMethod?'Payment method: '+order.paymentMethod:''].filter(Boolean).join(' | ')","(typeof total!=='undefined'?String(total):(order.total||''))"]
           pairs = ', '.join(f"'entry.{e}': {x}" for e, x in zip(entries, exprs))
           body = "new URLSearchParams({" + pairs + ", 'fvv':'1', 'pageHistory':'0'}).toString()"
           if 'JSON.stringify(order)' in src:
               src = src.replace('JSON.stringify(order)', body, 1)
-              print('body replaced with form-encoded params')
-          elif 'URLSearchParams' in src and 'entry.' in src:
-              print('body already form-encoded, leaving as is')
+              print('body replaced')
+          elif 'URLSearchParams' in src:
+              src = re.sub(r"new URLSearchParams\(\{.*?\}\)\.toString\(\)", body, src, count=1, flags=re.S)
+              print('body re-replaced')
           else:
-              raise SystemExit('order body pattern not found')
+              raise SystemExit('body pattern not found')
           if src != orig:
               open('index.html','w',encoding='utf-8').write(src)
               print('index.html updated')
-          else:
-              print('no change needed')
           PY
       - name: Commit if changed
         run: |
